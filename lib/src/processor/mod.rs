@@ -6,6 +6,7 @@ use std::{
 use crate::instruction::operand::Reg;
 
 pub mod exec;
+pub mod hardware;
 
 #[derive(Debug, Default)]
 pub struct Processor {

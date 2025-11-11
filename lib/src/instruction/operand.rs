@@ -8,6 +8,10 @@ use std::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Reg(pub u8);
 
+/// Immediate integer value
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Int<T>(pub T);
+
 impl std::fmt::Display for Reg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "r{}", self.0)
@@ -16,8 +20,9 @@ impl std::fmt::Display for Reg {
 
 #[derive(Debug)]
 pub enum ParseOperandError {
-    InvalidPrefix { expected: char },
+    InvalidPrefix { expected: char, actual: char },
     Int(ParseIntError),
+    Empty,
 }
 
 impl From<ParseIntError> for ParseOperandError {
@@ -29,10 +34,15 @@ impl From<ParseIntError> for ParseOperandError {
 impl Display for ParseOperandError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ParseOperandError::InvalidPrefix { expected } => {
-                write!(f, "Invalid prefix (expected {})", expected)
+            Self::InvalidPrefix { expected, actual } => {
+                write!(
+                    f,
+                    "Invalid prefix (expected {}, actual: {})",
+                    expected, actual
+                )
             }
-            ParseOperandError::Int(err) => write!(f, "{}", err),
+            Self::Int(err) => write!(f, "{}", err),
+            Self::Empty => write!(f, "Provided string is empty!"),
         }
     }
 }
@@ -50,20 +60,17 @@ impl std::str::FromStr for Reg {
     type Err = ParseOperandError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Ok(Self(
-            s.strip_prefix("r")
-                .or(s.strip_prefix('R'))
-                .ok_or(ParseOperandError::InvalidPrefix { expected: 'r' })?
-                .parse()?,
-        ))
+        let (prefix, s) = take_prefix(s).ok_or(ParseOperandError::Empty)?;
+        if prefix == 'r' || prefix == 'R' {
+            Ok(s.parse()?)
+        } else {
+            Err(ParseOperandError::InvalidPrefix {
+                expected: 'r',
+                actual: prefix,
+            })
+        }
     }
 }
-
-/// Immediate integer value
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Int<T>(pub T);
-
-pub type I32 = Int<u32>;
 
 impl<T: Display> Display for Int<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -80,4 +87,8 @@ where
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self(s.parse()?))
     }
+}
+
+fn take_prefix(s: &str) -> Option<(char, &str)> {
+    s.char_indices().next().map(|(idx, ch)| (ch, &s[idx..]))
 }

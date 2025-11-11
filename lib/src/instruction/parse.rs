@@ -1,7 +1,7 @@
 use std::{error::Error, fmt::Display, num::ParseIntError, str::FromStr};
 
 use super::{
-    Instruction, math,
+    Instruction, io, math,
     operand::{Int, ParseOperandError, Reg},
 };
 
@@ -87,17 +87,59 @@ impl<T: FromStr<Err = ParseIntError>> TakeFrom for math::AddImmediate<T> {
     }
 }
 
-impl<T: FromStr<Err = ParseIntError>> TakeFrom for Instruction<T> {
+impl TakeFrom for io::Get {
+    fn take_from<'a>(iter: &mut impl Iterator<Item = &'a str>) -> Result<Self, ParseError> {
+        Ok(Self {
+            dest: Reg::take_from(iter)?,
+            port: Reg::take_from(iter)?,
+        })
+    }
+}
+
+impl<T: FromStr<Err = ParseIntError>> TakeFrom for io::GetImmediate<T> {
+    fn take_from<'a>(iter: &mut impl Iterator<Item = &'a str>) -> Result<Self, ParseError> {
+        Ok(Self {
+            dest: Reg::take_from(iter)?,
+            port: Int::take_from(iter)?,
+        })
+    }
+}
+
+impl TakeFrom for io::Put {
+    fn take_from<'a>(iter: &mut impl Iterator<Item = &'a str>) -> Result<Self, ParseError> {
+        Ok(Self {
+            port: Reg::take_from(iter)?,
+            src: Reg::take_from(iter)?,
+        })
+    }
+}
+
+impl<T: FromStr<Err = ParseIntError>> TakeFrom for io::PutImmediate<T> {
+    fn take_from<'a>(iter: &mut impl Iterator<Item = &'a str>) -> Result<Self, ParseError> {
+        Ok(Self {
+            port: Int::take_from(iter)?,
+            src: Reg::take_from(iter)?,
+        })
+    }
+}
+
+impl<I: FromStr<Err = ParseIntError>, P: FromStr<Err = ParseIntError>> TakeFrom
+    for Instruction<I, P>
+{
     fn take_from<'a>(iter: &mut impl Iterator<Item = &'a str>) -> Result<Self, ParseError> {
         match iter.next().ok_or(ParseError::MissingOperation)? {
             "add" => Ok(math::Add::take_from(iter)?.into()),
             "addi" => Ok(math::AddImmediate::take_from(iter)?.into()),
+            "get" => Ok(io::Get::take_from(iter)?.into()),
+            "geti" => Ok(io::GetImmediate::take_from(iter)?.into()),
+            "put" => Ok(io::Put::take_from(iter)?.into()),
+            "puti" => Ok(io::PutImmediate::take_from(iter)?.into()),
             other => Err(ParseError::UnknownOperation(other.into())),
         }
     }
 }
 
-impl<T: FromStr<Err = ParseIntError>> Instruction<T> {
+impl<I: FromStr<Err = ParseIntError>, P: FromStr<Err = ParseIntError>> Instruction<I, P> {
     pub fn parse_single(s: &str) -> Result<Self, ParseError> {
         Self::take_from(&mut s.split_whitespace())
     }
@@ -120,31 +162,26 @@ impl<T: FromStr<Err = ParseIntError>> Instruction<T> {
 mod test {
     use super::*;
 
-    type Instr = Instruction<u32>;
+    type Instr = Instruction<u32, u16>;
 
-    #[test]
-    fn test_add() {
-        let instr = Instr::parse_single("add r0 r1 r2").unwrap();
-        assert_eq!(
-            instr,
-            Instr::Add(math::Add {
-                result: Reg(0),
-                a: Reg(1),
-                b: Reg(2),
-            })
-        );
+    macro_rules! parsing_tests {
+        ($($name:ident: $instr:expr => $value:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                let parsed = Instr::parse_single(stringify!(instr)).unwrap();
+                assert_eq!(parsed, $value.into());
+            }
+        )*
+        };
     }
 
-    #[test]
-    fn test_addi() {
-        let instr = Instr::parse_single("addi r0 r1 42").unwrap();
-        assert_eq!(
-            instr,
-            Instr::AddImmediate(math::AddImmediate {
-                result: Reg(0),
-                a: Reg(1),
-                b: Int(42),
-            })
-        );
+    parsing_tests! {
+        test_add: "add r0 r1 r2" => math::Add{ result: Reg(0), a: Reg(1), b: Reg(2)},
+        test_addi: "addi r0 r1 42" => math::AddImmediate{ result: Reg(0), a: Reg(1), b: Int(42) },
+        test_get: "get r0 r1" => io::Get{ dest: Reg(0), port: Reg(0) },
+        test_geti: "geti r0 1" => io::GetImmediate{ dest: Reg(0), port: Int(0) },
+        test_put: "get r0 r1" => io::Put{ port: Reg(0), src: Reg(1) },
+        test_puti: "get 0 r1" => io::PutImmediate{ port: Int(1), src: Reg(0) },
     }
 }

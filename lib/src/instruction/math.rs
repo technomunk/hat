@@ -19,8 +19,8 @@ pub struct AddImmediate<T> {
     pub b: Int<T>,
 }
 
-impl<T> Into<Instruction<T>> for Add {
-    fn into(self) -> Instruction<T> {
+impl<I, P> Into<Instruction<I, P>> for Add {
+    fn into(self) -> Instruction<I, P> {
         Instruction::Add(self)
     }
 }
@@ -31,8 +31,8 @@ impl Display for Add {
     }
 }
 
-impl<T> Into<Instruction<T>> for AddImmediate<T> {
-    fn into(self) -> Instruction<T> {
+impl<I, P> Into<Instruction<I, P>> for AddImmediate<I> {
+    fn into(self) -> Instruction<I, P> {
         Instruction::AddImmediate(self)
     }
 }
